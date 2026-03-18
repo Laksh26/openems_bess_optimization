@@ -1,31 +1,27 @@
 <ion-app>
   <app-header></app-header>
 
-  @if (navigationService.position() !== null) {
-    <ion-content>
-      @if (navigationService.position() === 'disabled') {
-        <ng-template *ngTemplateOutlet="sidemenu">
-        </ng-template>
-        <ng-template *ngTemplateOutlet="content">
-        </ng-template>
-      }
-      @if (navigationService.position() === 'left') {
-        <ion-split-pane style="--side-max-width: 10%;" when="xs" contentId="main">
-          <ng-container *ngTemplateOutlet="sidemenu">
-          </ng-container>
-          <div id="main">
-            <ng-template *ngTemplateOutlet="content"></ng-template>
-          </div>
-        </ion-split-pane>
-      }
-      @if (navigationService.position() === 'bottom') {
-        <ng-container *ngTemplateOutlet="content">
-        </ng-container>
+  <ion-content>
+    @if (navigationService.position() === 'left') {
+      <ion-split-pane style="--side-max-width: 10%;" when="xs" contentId="main">
         <ng-container *ngTemplateOutlet="sidemenu">
         </ng-container>
-      }
-    </ion-content>
-  }
+        <div id="main">
+          <ng-template *ngTemplateOutlet="content"></ng-template>
+        </div>
+      </ion-split-pane>
+    } @else if (navigationService.position() === 'bottom') {
+      <ng-container *ngTemplateOutlet="content">
+      </ng-container>
+      <ng-container *ngTemplateOutlet="sidemenu">
+      </ng-container>
+    } @else {
+      <ng-template *ngTemplateOutlet="sidemenu">
+      </ng-template>
+      <ng-template *ngTemplateOutlet="content">
+      </ng-template>
+    }
+  </ion-content>
 
   <oe-navigation></oe-navigation>
   @if (latestIncident !== null) {

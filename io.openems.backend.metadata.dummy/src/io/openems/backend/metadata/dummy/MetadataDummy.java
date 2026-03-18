@@ -42,9 +42,12 @@ import io.openems.backend.common.metadata.Metadata;
 import io.openems.backend.common.metadata.MetadataUtils;
 import io.openems.backend.common.metadata.SimpleEdgeHandler;
 import io.openems.backend.common.metadata.User;
+import io.openems.backend.authentication.api.AuthUserPasswordAuthenticationService;
+import io.openems.backend.authentication.api.model.PasswordAuthenticationResult;
 import io.openems.common.channel.Level;
 import io.openems.common.event.EventBuilder;
 import io.openems.common.event.EventReader;
+import io.openems.common.exceptions.OpenemsError;
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.exceptions.OpenemsException;
 import io.openems.common.jsonrpc.request.GetEdgesRequest.PaginationOptions;
@@ -57,13 +60,15 @@ import io.openems.common.utils.ThreadPoolUtils;
 @Component(//
 		name = "Metadata.Dummy", //
 		configurationPolicy = ConfigurationPolicy.REQUIRE, //
-		service = { Metadata.class, EventHandler.class, MetadataDummy.class }, //
+		service = { Metadata.class, EventHandler.class, MetadataDummy.class,
+				AuthUserPasswordAuthenticationService.class }, //
 		immediate = true //
 )
 @EventTopics({ //
 		Edge.Events.ON_SET_CONFIG //
 })
-public class MetadataDummy extends AbstractMetadata implements Metadata, EventHandler {
+public class MetadataDummy extends AbstractMetadata
+		implements Metadata, EventHandler, AuthUserPasswordAuthenticationService {
 
 	private static final Pattern NAME_NUMBER_PATTERN = Pattern.compile("[^0-9]+([0-9]+)$");
 
@@ -135,6 +140,39 @@ public class MetadataDummy extends AbstractMetadata implements Metadata, EventHa
 		final var returnUser = this.createUser(login, login, login, true);
 		this.users.put(login, returnUser);
 		return CompletableFuture.completedFuture(returnUser);
+	}
+
+	@Override
+	public CompletableFuture<PasswordAuthenticationResult> authenticateWithPassword(String username, String password) {
+		if (username == null || username.isBlank() || password == null || password.isBlank()) {
+			return CompletableFuture.failedFuture(OpenemsError.COMMON_AUTHENTICATION_FAILED.exception());
+		}
+		/*
+		 * Dummy auth for local backend-dev setup:
+		 * - allow password == username OR password == "admin"
+		 */
+		var normalizedUsername = username.trim();
+		var normalizedPassword = password.trim();
+		if (!(normalizedPassword.equals(normalizedUsername) || normalizedPassword.equals("admin"))) {
+			return CompletableFuture.failedFuture(OpenemsError.COMMON_AUTHENTICATION_FAILED.exception());
+		}
+		return CompletableFuture.completedFuture(
+				new PasswordAuthenticationResult(normalizedUsername, normalizedUsername, normalizedUsername));
+	}
+
+	@Override
+	public CompletableFuture<PasswordAuthenticationResult> authenticateWithToken(String token) {
+		if (token == null || token.isBlank()) {
+			return CompletableFuture.failedFuture(OpenemsError.COMMON_AUTHENTICATION_FAILED.exception());
+		}
+		var normalizedToken = token.trim();
+		return CompletableFuture
+				.completedFuture(new PasswordAuthenticationResult(normalizedToken, normalizedToken, normalizedToken));
+	}
+
+	@Override
+	public CompletableFuture<Void> logout(String token) {
+		return CompletableFuture.completedFuture(null);
 	}
 
 	private User createUser(String username, String name, String token, boolean hasMultipleEdges) {

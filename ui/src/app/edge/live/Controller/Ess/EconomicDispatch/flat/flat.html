@@ -1,0 +1,12 @@
+@if (isInitialized) {
+  <oe-flat-widget [title]="component.alias || 'Economic Dispatch'" [icon]="{color: 'normal', name: 'analytics-outline'}">
+    <oe-flat-widget-line [name]="'Schedule'" [value]="scheduleAvailableText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'ESS Target Power'" [value]="targetActivePowerText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'Scheduled Periods'" [value]="scheduledPeriodsText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'Python Grid Sale'" [value]="pythonGridSalePowerText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'Python Grid Purchase'" [value]="pythonGridPurchasePowerText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'Python SoE'" [value]="pythonSoePercentText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'OpenEMS Sim/Q'" [value]="simulationsPerQuarterText"></oe-flat-widget-line>
+    <oe-flat-widget-line [name]="'OpenEMS Gen/Q'" [value]="generationsPerQuarterText"></oe-flat-widget-line>
+  </oe-flat-widget>
+}

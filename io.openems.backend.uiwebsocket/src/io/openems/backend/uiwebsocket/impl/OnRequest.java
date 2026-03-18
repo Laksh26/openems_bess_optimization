@@ -192,13 +192,6 @@ public class OnRequest implements io.openems.common.websocket.OnRequest {
 	}
 
 	private CompletableFuture<User> assertUserToken(WsData wsData) throws OpenemsNamedException {
-
-		final var authService = this.parent.userAuthenticationService;
-		if (authService == null) {
-			throw new OpenemsNamedException(OpenemsError.JSONRPC_UNHANDLED_METHOD,
-					"OAuth authentication is not supported by this OpenEMS instance");
-		}
-
 		final var token = wsData.getToken().orElse(null);
 		if (token == null) {
 			throw new OpenemsNamedException(OpenemsError.COMMON_USER_NOT_AUTHENTICATED, "[user]");
@@ -207,6 +200,23 @@ public class OnRequest implements io.openems.common.websocket.OnRequest {
 		final var user = wsData.getUser();
 		if (user == null) {
 			throw new OpenemsNamedException(OpenemsError.COMMON_USER_NOT_AUTHENTICATED, "[user]");
+		}
+
+		/*
+		 * Local/dev backends often use password authentication only.
+		 * In that case validate the current token against the password auth service.
+		 */
+		if (this.parent.userAuthenticationService == null) {
+			final var authService = this.parent.userAuthPasswordService;
+			if (authService == null) {
+				throw new OpenemsNamedException(OpenemsError.JSONRPC_UNHANDLED_METHOD,
+						"No authentication service is available on this OpenEMS instance");
+			}
+			return authService.authenticateWithToken(token).thenCompose(result -> {
+				return this.parent.metadata.getUserByExternalId(result.userId()).thenApply(_user -> {
+					return _user.withToken(result.token());
+				});
+			});
 		}
 
 		return CompletableFuture.completedFuture(user);

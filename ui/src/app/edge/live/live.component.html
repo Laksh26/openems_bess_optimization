@@ -153,6 +153,11 @@
                 </Controller_Ess_TimeOfUseTariff>
               </ion-col>
 
+              <ion-col *ngSwitchCase="'Controller.Ess.EconomicDispatch'" size="12" size-lg="6" class="ion-no-padding">
+                <oe-controller-ess-economicdispatch [componentId]="widget.componentId">
+                </oe-controller-ess-economicdispatch>
+              </ion-col>
+
               <ion-col *ngSwitchCase="'io.openems.edge.io.api.DigitalInput'" size="12" size-lg="6"
                 class="ion-no-padding">
                 <Io_Api_DigitalInput></Io_Api_DigitalInput>

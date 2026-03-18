@@ -47,6 +47,7 @@ export class OverViewComponent implements ViewWillEnter, OnDestroy {
 
     private lastReqId: string | null = null;
     private sub: Subscription = new Subscription();
+    private initializedForUserId: string | null = null;
 
     constructor(
         public service: Service,
@@ -70,19 +71,27 @@ export class OverViewComponent implements ViewWillEnter, OnDestroy {
                     ...(this.isAtLeastOwner ? [ORDER_STATES(this.translate)] : []),
                     ...(this.loggedInUserCanInstall ? [environment.PRODUCT_TYPES(this.translate), SUM_STATES(this.translate)] : []),
                 ];
-                this.loadNextPage();
+
+                if (this.initializedForUserId !== user.id) {
+                    this.initializedForUserId = user.id;
+                    this.page = 0;
+                    this.filteredEdges = [];
+                    this.limitReached = false;
+
+                    this.loadNextPage().then((edges) => {
+                        this.filteredEdges = edges;
+                    }).catch(() => {
+                        this.filteredEdges = [];
+                    });
+                }
             }
         });
     }
 
     ionViewWillEnter() {
-        this.page = 0;
-        this.filteredEdges = [];
-        this.limitReached = false;
-        this.filters = [
-            ...(this.isAtLeastOwner ? [ORDER_STATES(this.translate)] : []),
-            ...(this.loggedInUserCanInstall ? [environment.PRODUCT_TYPES(this.translate), SUM_STATES(this.translate)] : []),
-        ];
+        // Keep cached edge list when navigating back from device pages.
+        // Re-initializing here can race with filter state restoration and
+        // lead to an empty overview.
     }
 
     ionViewDidEnter() {
@@ -150,7 +159,7 @@ export class OverViewComponent implements ViewWillEnter, OnDestroy {
                     }
                     this.limitReached = edges.length < this.limit;
                     const user = this.userService.currentUser();
-                    if (environment.backend == "OpenEMS Edge" && user.hasMultipleEdges === false || (Role.isAtMost(user.globalRole, Role.OWNER) && edges.length == 1)) {
+                    if ((environment.backend == "OpenEMS Edge" || (Role.isAtMost(user.globalRole, Role.OWNER) && edges.length == 1)) && edges.length > 0) {
                         const edge = edges[0];
                         setTimeout(() => {
                             this.router.navigate(["/device", edge.id]);

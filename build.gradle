@@ -260,23 +260,39 @@ tasks.register('buildComponents') {
 	}
 }
 
+/*
+ * Prevent stale exported application jars when dependent bundles changed.
+ * This ensures buildEdge/buildBackend copy freshly exported app jars.
+ */
+gradle.projectsEvaluated {
+	def disableUpToDateForExportTask = { String projectPath, String taskName ->
+		def p = findProject(projectPath)
+		if (p == null) {
+			return
+		}
+		if (p.tasks.findByName(taskName) == null) {
+			return
+		}
+		p.tasks.named(taskName).configure {
+			outputs.upToDateWhen { false }
+		}
+	}
+
+	disableUpToDateForExportTask(':io.openems.edge.application', 'export.EdgeApp')
+	disableUpToDateForExportTask(':io.openems.backend.application', 'export.BackendApp')
+	disableUpToDateForExportTask(':io.openems.backend.edge.application', 'export.BackendEdgeApp')
+}
+
 task buildEdge() {
 	group = 'OpenEMS-Build'
 	description = 'Build a Fat-Jar for the OpenEMS-Edge into build/openems-edge.jar'
 
 	def assemble = tasks.named('assembleEdge')
-	def export = tasks.getByPath(':io.openems.edge.application:export.EdgeApp')
-	def resolve = tasks.getByPath(':io.openems.edge.application:resolve.EdgeApp')
 	
 	dependsOn assemble
-	dependsOn export
-	dependsOn resolve
-	
-	resolve.mustRunAfter assemble
-	export.mustRunAfter resolve
+	dependsOn ':io.openems.edge.application:export.EdgeApp'
 	
 	/* force rebuild */
-	export.outputs.upToDateWhen { false }
 	outputs.upToDateWhen { false }
 	
 	doLast {
@@ -302,18 +318,11 @@ task buildBackend() {
 	description = 'Build a Fat-Jar for the OpenEMS-Backend into build/openems-backend.jar'
 
 	def assemble = tasks.named('assembleBackend')
-	def export = tasks.getByPath(':io.openems.backend.application:export.BackendApp')
-	def resolve = tasks.getByPath(':io.openems.backend.application:resolve.BackendApp')
 	
 	dependsOn assemble
-	dependsOn export
-	dependsOn resolve
-	
-	resolve.mustRunAfter assemble
-	export.mustRunAfter resolve
+	dependsOn ':io.openems.backend.application:export.BackendApp'
 	
 	/* force rebuild */
-	export.outputs.upToDateWhen { false }
 	outputs.upToDateWhen { false }
 
 	doLast {
@@ -339,18 +348,11 @@ tasks.register('buildBackendEdge') {
 	description = 'Build a Fat-Jar for the OpenEMS-Backend-Edge-App into build/openems-backend-edge.jar'
 
 	def assemble = tasks.named('assembleBackend')
-	def export = tasks.getByPath(':io.openems.backend.edge.application:export.BackendEdgeApp')
-	def resolve = tasks.getByPath(':io.openems.backend.edge.application:resolve.BackendEdgeApp')
 
 	dependsOn assemble
-	dependsOn export
-	dependsOn resolve
-
-	resolve.mustRunAfter assemble
-	export.mustRunAfter resolve
+	dependsOn ':io.openems.backend.edge.application:export.BackendEdgeApp'
 
 	/* force rebuild */
-	export.outputs.upToDateWhen { false }
 	outputs.upToDateWhen { false }
 
 	doLast {

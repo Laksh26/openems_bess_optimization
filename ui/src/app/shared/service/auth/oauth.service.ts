@@ -171,7 +171,9 @@ export class OAuthService {
     public async getTokenByRefreshToken(): Promise<AuthenticateWithOAuthResponse | null> {
         const refreshToken = this.getRefreshToken();
 
-        if (refreshToken == null && StringUtils.isValidString(refreshToken)) {
+        if (refreshToken == null || !StringUtils.isValidString(refreshToken)) {
+            this.cookieService.delete(OAuthService.REFRESH_TOKEN, "/");
+            this.cookieService.delete("oauthredirectstate", "/");
             this.service.websocket.logout();
             return null;
         }
@@ -184,6 +186,15 @@ export class OAuthService {
         })));
 
         if (err || response == null) {
+            const errorMessage = (err as any)?.message ?? (err as any)?.error?.message ?? "";
+            if (errorMessage.includes("OAuth authentication is not supported")
+                || errorMessage.includes("Unhandled JSON-RPC method")) {
+                // Stale OAuth cookies can appear when switching from an OAuth-enabled backend to local/dev.
+                this.cookieService.delete(OAuthService.REFRESH_TOKEN, "/");
+                this.cookieService.delete("oauthredirectstate", "/");
+                this.service.websocket.state.set(States.NOT_AUTHENTICATED);
+                return null;
+            }
             this.service.websocket.logout();
             throw err;
         }

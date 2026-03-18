@@ -198,7 +198,7 @@ public class OptimizerTest {
 
 		// Assertions
 		verify(sut, times(1))//
-				.restartOptimization(anyString(), eq(Optimizer.BUFFER_ON_ERROR), eq(true));
+				.restartOptimization(anyString(), eq(Optimizer.BUFFER_START), eq(true));
 		verify(this.simulator, never())//
 				.runOptimization(any(), anyBoolean(), any(), any(), any());
 	}

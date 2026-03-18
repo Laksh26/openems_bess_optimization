@@ -29,6 +29,7 @@ import { CommonGridDetailsPhaseAccurateOverviewComponent } from "./edge/live/com
 import { CommonGridOverviewComponent } from "./edge/live/common/grid/history/overview/overview";
 import { CommonSelfconsumptionOverviewComponent as SelfconsumptionChartOverviewComponent } from "./edge/live/common/selfconsumption/history/overview/overview";
 import { LiveDataService } from "./edge/live/livedataservice";
+import { InstallationComponent } from "./index/installation/installation.component";
 import { LoginComponent } from "./index/login.component";
 import { OverViewComponent } from "./index/overview/overview.component";
 import { LoadingScreenComponent } from "./index/shared/loading-screen";
@@ -88,6 +89,7 @@ export const routes: Routes = [
     { path: "login", component: LoginComponent, data: { navbarTitle: environment.uiTitle } },
 
     { path: "overview", component: OverViewComponent },
+    { path: "overview/installation", component: InstallationComponent },
 
     // Edge Pages
     {

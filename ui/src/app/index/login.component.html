@@ -5,6 +5,39 @@
             <ngx-spinner [name]='"loginspinner"'></ngx-spinner>
             <ion-col size="12" size-md="6" size-lg="4">
                 @switch (websocket.status) {
+                @case ('initial') {
+                <ion-card>
+                    <ion-item color="light">
+                        <ion-icon slot="start" name="wifi-outline"></ion-icon>
+                        <ion-label class="ion-text-wrap">
+                            <h2 translate>INDEX.CONNECTION_IN_PROGRESS</h2>
+                            <p color="light">{{ environment.url }}</p>
+                        </ion-label>
+                    </ion-item>
+                </ion-card>
+                }
+                @case ('connecting') {
+                <ion-card>
+                    <ion-item color="light">
+                        <ion-icon slot="start" name="wifi-outline"></ion-icon>
+                        <ion-label class="ion-text-wrap">
+                            <h2 translate>INDEX.CONNECTION_IN_PROGRESS</h2>
+                            <p color="light">{{ environment.url }}</p>
+                        </ion-label>
+                    </ion-item>
+                </ion-card>
+                }
+                @case ('failed') {
+                <ion-card>
+                    <ion-item color="light">
+                        <ion-icon slot="start" name="close-circle-outline"></ion-icon>
+                        <ion-label class="ion-text-wrap">
+                            <h2 translate [translateParams]="{value: 'OpenEMS'}">INDEX.CONNECTION_FAILED</h2>
+                            <p color="light">{{ environment.url }}</p>
+                        </ion-label>
+                    </ion-item>
+                </ion-card>
+                }
                 <!-- Sent authentication request; waiting for response -->
                 @case ('authenticating') {
                 <ion-card>
@@ -88,6 +121,17 @@
                         </form>
                     </ion-card-content>
                     }
+                </ion-card>
+                }
+                @default {
+                <ion-card>
+                    <ion-item color="light">
+                        <ion-icon slot="start" name="wifi-outline"></ion-icon>
+                        <ion-label class="ion-text-wrap">
+                            <h2 translate>INDEX.CONNECTION_IN_PROGRESS</h2>
+                            <p color="light">{{ environment.url }}</p>
+                        </ion-label>
+                    </ion-item>
                 </ion-card>
                 }
                 }

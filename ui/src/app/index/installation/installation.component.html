@@ -1,0 +1,39 @@
+<ion-content>
+  <ion-grid>
+    <ion-row class="ion-justify-content-center">
+      <ion-col size="12" size-md="8" size-lg="6">
+        <ion-card>
+          <ion-item lines="full" color="light">
+            <ion-icon slot="start" name="add-outline" color="primary"></ion-icon>
+            <ion-label>{{ "INDEX.ADD_EDGE" | translate: {edgeShortName: environment.edgeShortName} }}</ion-label>
+          </ion-item>
+          <ion-card-content>
+            <p class="ion-text-wrap">
+              Enter the OpenEMS setup password from the commissioning sheet.
+            </p>
+            <p class="ion-text-wrap">
+              Note: with local `Metadata.Dummy` this operation is typically not supported.
+            </p>
+            <ion-item lines="inset">
+              <ion-input type="password" labelPlacement="stacked" label="Setup password" autocomplete="off"
+                [(ngModel)]="setupPassword" (keyup.enter)="addEdge()"></ion-input>
+            </ion-item>
+            <ion-item lines="none">
+              <ion-button (click)="backToOverview()" fill="clear">
+                <ion-icon name="arrow-back-outline" slot="start"></ion-icon>
+                Back
+              </ion-button>
+              <ion-button slot="end" [disabled]="isSubmitting || !setupPassword?.trim()" (click)="addEdge()">
+                @if (isSubmitting) {
+                  <ion-spinner name="crescent"></ion-spinner>
+                } @else {
+                  Add
+                }
+              </ion-button>
+            </ion-item>
+          </ion-card-content>
+        </ion-card>
+      </ion-col>
+    </ion-row>
+  </ion-grid>
+</ion-content>

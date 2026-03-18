@@ -32,6 +32,7 @@ export enum WidgetFactory {
     "Controller.CHP.SoC",
     "Controller.Clever-PV",
     "Controller.Ess.DelayedSellToGrid",
+    "Controller.Ess.EconomicDispatch",
     "Controller.Ess.FixActivePower",
     "Controller.Ess.GridOptimizedCharge",
     "Controller.Ess.Time-Of-Use-Tariff.Discharge",

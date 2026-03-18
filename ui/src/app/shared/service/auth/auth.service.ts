@@ -33,7 +33,8 @@ export class AuthService {
         const context = effect(() => {
             const websocketStatus = this.service.websocket.state();
             const isOAuth = OAuthService.isOAuth(this.cookieService);
-            if (States.isAtLeast(websocketStatus, States.WEBSOCKET_CONNECTED) && isOAuth) {
+            const hasToken = this.cookieService.check(AuthService.TOKEN);
+            if (States.isAtLeast(websocketStatus, States.WEBSOCKET_CONNECTED) && isOAuth && !hasToken) {
                 oAuthService.startOAuth();
                 context.destroy();
             }
@@ -77,8 +78,8 @@ export class AuthService {
     /** Acts on logout */
     public logout() {
         this.cookieService.delete(AuthService.TOKEN, "/");
-        this.cookieService.delete(OAuthService.REFRESH_TOKEN);
-        this.cookieService.delete("oauthredirectstate");
+        this.cookieService.delete(OAuthService.REFRESH_TOKEN, "/");
+        this.cookieService.delete("oauthredirectstate", "/");
     }
 
     private getToken() {

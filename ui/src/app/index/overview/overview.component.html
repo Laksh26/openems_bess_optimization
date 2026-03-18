@@ -2,7 +2,7 @@
   <ion-grid>
     <ion-row class="ion-justify-content-center">
       <ion-col size="12" size-md="8" size-lg="6">
-        @if (environment.backend === 'OpenEMS Backend') {
+        @if (environment.backend === 'OpenEMS Backend' || environment.backend === 'OpenEMS Edge') {
           @if (noEdges) {
             <ion-card class="ion-justify-content-center">
               @if ((service.metadata | async)?.user; as user) {

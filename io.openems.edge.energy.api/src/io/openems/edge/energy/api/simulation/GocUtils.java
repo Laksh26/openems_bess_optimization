@@ -14,6 +14,10 @@ import static java.lang.Math.abs;
 import static java.time.temporal.ChronoField.MINUTE_OF_HOUR;
 import static java.util.stream.Collectors.joining;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -35,8 +39,10 @@ import com.google.common.collect.ImmutableList;
 import io.openems.common.utils.DateUtils;
 import io.openems.common.utils.DoubleUtils;
 import io.openems.common.utils.DoubleUtils.DoubleToDoubleFunction;
+import io.openems.edge.common.channel.calculate.CalculateIntegerSum;
 import io.openems.edge.common.component.ComponentManager;
 import io.openems.edge.common.meta.GridBuySoftLimit;
+import io.openems.edge.common.meta.GridFeedInLimitationType;
 import io.openems.edge.common.meta.Meta;
 import io.openems.edge.common.sum.Sum;
 import io.openems.edge.common.type.TypeUtils;
@@ -44,6 +50,8 @@ import io.openems.edge.energy.api.EnergySchedulable;
 import io.openems.edge.energy.api.Environment;
 import io.openems.edge.energy.api.LogVerbosity;
 import io.openems.edge.energy.api.handler.EnergyScheduleHandler;
+import io.openems.edge.ess.api.CalculateSoc;
+import io.openems.edge.ess.api.SymmetricEss;
 import io.openems.edge.energy.api.simulation.GlobalOptimizationContext.Ess;
 import io.openems.edge.energy.api.simulation.GlobalOptimizationContext.Grid;
 import io.openems.edge.energy.api.simulation.GlobalOptimizationContext.Period;
@@ -176,17 +184,19 @@ public class GocUtils {
 
 			final var periodLengthHourFromIndex = calculatePeriodDurationHourFromIndex(this.tmpPeriods.getFirst().time);
 
-			final var priceMin = getOrNull(this.tmpPeriods.stream() //
-					.map(TmpPeriod::price) //
-					.mapToDouble(Double::doubleValue) //
-					.min());
-			final var priceMax = getOrNull(this.tmpPeriods.stream() //
-					.map(TmpPeriod::price) //
-					.mapToDouble(Double::doubleValue) //
-					.max());
-			final DoubleToDoubleFunction normalizePrice = p -> {
-				return DoubleUtils.normalize(p, priceMin, priceMax, 0, 1, false);
-			};
+				final var prices = this.tmpPeriods.stream() //
+						.map(TmpPeriod::price) //
+						.filter(Objects::nonNull) //
+						.mapToDouble(Double::doubleValue) //
+						.toArray();
+				final var priceMin = prices.length > 0 ? getOrNull(java.util.Arrays.stream(prices).min()) : null;
+				final var priceMax = prices.length > 0 ? getOrNull(java.util.Arrays.stream(prices).max()) : null;
+				final DoubleToDoubleFunction normalizePrice;
+				if (priceMin == null || priceMax == null || Objects.equals(priceMin, priceMax)) {
+					normalizePrice = p -> 0.;
+				} else {
+					normalizePrice = p -> DoubleUtils.normalize(p, priceMin, priceMax, 0, 1, false);
+				}
 
 			final var periods = ImmutableList.<Period>builder();
 			var i = 0;
@@ -299,6 +309,12 @@ public class GocUtils {
 	}
 
 	public static class GocBuilder {
+		private static record EssStateCache(int capacity, int soc, ZonedDateTime time) {
+		}
+
+		private static final Duration ESS_STATE_CACHE_MAX_AGE = Duration.ofMinutes(2);
+		private static volatile EssStateCache recentEssState;
+
 		private final Logger log = LoggerFactory.getLogger(GocBuilder.class);
 		private final LogVerbosity logVerbosity;
 
@@ -314,6 +330,28 @@ public class GocUtils {
 			this.logVerbosity = logVerbosity;
 		}
 
+		@VisibleForTesting
+		static synchronized void clearEssStateCacheForTesting() {
+			recentEssState = null;
+		}
+
+		private static synchronized void rememberEssState(int essCapacity, int essSoc, ZonedDateTime now) {
+			recentEssState = new EssStateCache(essCapacity, essSoc, now);
+		}
+
+		private static synchronized EssStateCache getRecentEssState(ZonedDateTime now) {
+			final var cached = recentEssState;
+			if (cached == null) {
+				return null;
+			}
+			final var age = Duration.between(cached.time(), now);
+			if (age.compareTo(ESS_STATE_CACHE_MAX_AGE) > 0) {
+				recentEssState = null;
+				return null;
+			}
+			return cached;
+		}
+
 		private void logInfo(String message) {
 			switch (this.logVerbosity) {
 			case NONE, DEBUG_LOG -> doNothing();
@@ -322,9 +360,29 @@ public class GocUtils {
 		}
 
 		private void logWarn(String message) {
+			appendDiagnostic(message);
 			switch (this.logVerbosity) {
 			case NONE, DEBUG_LOG -> doNothing();
 			case TRACE -> this.log.warn("OPTIMIZER " + message);
+			}
+		}
+
+		private static void appendDiagnostic(String message) {
+			var diagnosticsLine = ZonedDateTime.now() + " " + message + System.lineSeparator();
+			var defaultTmp = System.getProperty("java.io.tmpdir");
+			var paths = new ArrayList<Path>(2);
+			if (defaultTmp != null && !defaultTmp.isBlank()) {
+				paths.add(Path.of(defaultTmp, "openems-energy-goc-trace.log"));
+			}
+			paths.add(Path.of("/tmp", "openems-energy-goc-trace.log"));
+
+			for (var path : paths.stream().distinct().toList()) {
+				try {
+					Files.writeString(path, diagnosticsLine, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
+							StandardOpenOption.APPEND);
+				} catch (Exception e) {
+					// Intentionally ignore: diagnostics must not affect runtime behavior.
+				}
 			}
 		}
 
@@ -430,35 +488,77 @@ public class GocUtils {
 				this.logWarn("Sum is not available");
 				return null;
 			}
-			final var essCapacity = this.sum.getEssCapacity().get();
+			final var clock = this.componentManager.getClock();
+			final var now = ZonedDateTime.now(clock);
+
+			var essCapacity = this.sum.getEssCapacity().get();
+			var essSoc = this.sum.getEssSoc().get();
+			if (essCapacity == null || essSoc == null) {
+				var esss = this.componentManager.getEnabledComponentsOfType(SymmetricEss.class);
+				if (essCapacity == null) {
+					var essCapacityFallback = new CalculateIntegerSum();
+					esss.forEach(ess -> essCapacityFallback.addValue(ess.getCapacityChannel()));
+					essCapacity = essCapacityFallback.calculate();
+					if (essCapacity != null) {
+						this.logWarn("Sum ESS Capacity is not available; using fallback from ESS Channels");
+					}
+				}
+				if (essSoc == null) {
+					essSoc = new CalculateSoc().add(esss).calculate();
+					if (essSoc != null) {
+						this.logWarn("Sum ESS SoC is not available; using fallback from ESS Channels");
+					}
+				}
+			}
+			if (essCapacity == null || essSoc == null) {
+				final var cached = getRecentEssState(now);
+				if (cached != null) {
+					final var ageSeconds = Duration.between(cached.time(), now).toSeconds();
+					if (essCapacity == null) {
+						essCapacity = cached.capacity();
+						this.logWarn("Sum ESS Capacity is not available; using recent cached value age="
+								+ ageSeconds + "s");
+					}
+					if (essSoc == null) {
+						essSoc = cached.soc();
+						this.logWarn(
+								"Sum ESS SoC is not available; using recent cached value age=" + ageSeconds + "s");
+					}
+				}
+			}
 			if (essCapacity == null) {
 				this.logWarn("Sum ESS Capacity is not available");
 				return null;
 			}
-			final var essSoc = this.sum.getEssSoc().get();
 			if (essSoc == null) {
 				this.logWarn("Sum ESS SoC is not available");
 				return null;
 			}
+			rememberEssState(essCapacity, essSoc, now);
 			if (this.predictorManager == null) {
 				this.logWarn("Predictor-Manager is not available");
 				return null;
 			}
 
-			final var clock = this.componentManager.getClock();
-			final var startTime = roundDownToQuarter(ZonedDateTime.now(clock));
+			final var startTime = roundDownToQuarter(now);
 
 			// Prediction values
-			final var consumptions = this.predictorManager.getPrediction(SUM_UNMANAGED_CONSUMPTION);
-			this.logInfo("GlobalOptimizationContext CONSUMPTIONS: " + consumptions.toString());
-			final var productions = this.predictorManager.getPrediction(SUM_PRODUCTION);
-			this.logInfo("GlobalOptimizationContext PRODUCTIONS: " + productions.toString());
+				final var consumptions = this.predictorManager.getPrediction(SUM_UNMANAGED_CONSUMPTION);
+				this.logInfo("GlobalOptimizationContext CONSUMPTIONS: " //
+						+ "values=" + consumptions.asArray().length + "; " //
+						+ "lastTime=" + consumptions.getLastTime());
+				final var productions = this.predictorManager.getPrediction(SUM_PRODUCTION);
+				this.logInfo("GlobalOptimizationContext PRODUCTIONS: " //
+						+ "values=" + productions.asArray().length + "; " //
+						+ "lastTime=" + productions.getLastTime());
 
 			// Prices contains the price values and the time it is retrieved.
 			final var prices = this.timeOfUseTariff == null //
 					? TimeOfUsePrices.EMPTY_PRICES //
 					: this.timeOfUseTariff.getPrices();
-			this.logInfo("GlobalOptimizationContext PRICES: " + prices.toString());
+				this.logInfo("GlobalOptimizationContext PRICES: " //
+						+ "values=" + prices.asArray().length + "; " //
+						+ "lastTime=" + prices.getLastTime());
 
 			final var endTime = Optional //
 					.ofNullable(DateUtils.min(//
@@ -468,7 +568,11 @@ public class GocUtils {
 					.map(i -> i.atZone(clock.getZone())) //
 					.orElse(startTime.plusMinutes(SCHEDULE_PERIODS_ON_EMPTY * 15));
 
-			final var gridLimit = this.meta.getMaximumGridFeedInLimitValue().orElse(0);
+			final var gridLimit = switch (this.meta.getGridFeedInLimitationType()) {
+			case DYNAMIC_LIMITATION -> this.meta.getMaximumGridFeedInLimitValue().orElse(0);
+			case NO_LIMITATION, UNDEFINED -> Math.max(10_000,
+					this.meta.getGridConnectionPointFuseLimit() * 230 * 3);
+			};
 			final var grid = new Grid(//
 					/* maxBuyPower */ gridLimit, //
 					/* maxSellPOwer */ gridLimit, //

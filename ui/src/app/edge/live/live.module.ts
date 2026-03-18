@@ -18,6 +18,7 @@ import { Controller_ChpSocComponent } from "./Controller/ChpSoc/ChpSoc";
 import { Controller_ChpSocModalComponent } from "./Controller/ChpSoc/modal/modal.component";
 import { Controller_EnerixControl } from "./Controller/EnerixControl/EnerixControl";
 import { Controller_Ess_FixActivePower } from "./Controller/Ess/FixActivePower/Ess_FixActivePower";
+import { Controller_Ess_EconomicDispatchComponent } from "./Controller/Ess/EconomicDispatch/flat/flat";
 import { Controller_Ess_GridOptimizedCharge } from "./Controller/Ess/GridOptimizedCharge/Ess_GridOptimizedCharge";
 import { Controller_Ess_TimeOfUseTariff } from "./Controller/Ess/TimeOfUseTariff/Ess_TimeOfUseTariff";
 import { AdministrationComponent } from "./Controller/Evcs/administration/administration.component";
@@ -88,6 +89,7 @@ import { NavigationInfoComponent } from "./navigation-info/navigation-info";
         Controller_ChannelthresholdComponent,
         Controller_ChpSocComponent,
         Controller_ChpSocModalComponent,
+        Controller_Ess_EconomicDispatchComponent,
         Controller_Io_ChannelSingleThresholdComponent,
         Controller_Io_ChannelSingleThresholdModalComponent,
         Controller_Io_HeatpumpComponent,

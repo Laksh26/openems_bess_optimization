@@ -4,6 +4,7 @@ import static io.openems.common.jscalendar.JSCalendar.RecurrenceFrequency.DAILY;
 import static io.openems.edge.energy.api.Environment.PRODUCTION;
 import static io.openems.edge.energy.api.simulation.GocUtils.calculatePeriodDurationHourFromIndex;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -103,5 +104,64 @@ public class GlobalOptimizationContextTest {
 		assertEquals(24 + 2, calculatePeriodDurationHourFromIndex(ZonedDateTime.parse("2020-03-04T14:30:00.00Z")));
 		assertEquals(24 + 1, calculatePeriodDurationHourFromIndex(ZonedDateTime.parse("2020-03-04T14:45:00.00Z")));
 		assertEquals(24, calculatePeriodDurationHourFromIndex(ZonedDateTime.parse("2020-03-04T15:00:00.00Z")));
+	}
+
+	@Test
+	public void testBuildUsesRecentCachedEssStateWhenSumIsTemporarilyUndefined() throws OpenemsNamedException {
+		GocUtils.GocBuilder.clearEssStateCacheForTesting();
+		try {
+			final var cm = new DummyComponentManager(CLOCK);
+			final var now = Instant.now(CLOCK);
+			final var meta = new DummyMeta();
+			final var sum = new DummySum() //
+					.withEssCapacity(10_000) //
+					.withEssSoc(50) //
+					.withEssMinDischargePower(-4_000) //
+					.withEssMaxDischargePower(5_000);
+			final var predictorManager = new DummyPredictorManager(//
+					new DummyPredictor("predictor0", cm, Prediction.from(sum, //
+							EnergyConstants.SUM_UNMANAGED_CONSUMPTION, now, new Integer[] { //
+									4_000, 4_100, 4_200, 4_300 //
+							}), EnergyConstants.SUM_UNMANAGED_CONSUMPTION),
+					new DummyPredictor("predictor1", cm, Prediction.from(sum, //
+							EnergyConstants.SUM_PRODUCTION, now, new Integer[] { //
+									8_000, 8_100, 8_200, 8_300 //
+							}), EnergyConstants.SUM_PRODUCTION));
+			final var prices = DummyTimeOfUseTariffProvider.fromQuarterlyPrices(CLOCK, //
+					11.0, 12.0, 13.0, 14.0);
+
+			var firstGoc = GlobalOptimizationContext.create() //
+					.setComponentManager(cm) //
+					.setMeta(meta) //
+					.setEnvironment(PRODUCTION) //
+					.setEnergyScheduleHandlers(ImmutableList.of()) //
+					.setSum(sum) //
+					.setPredictorManager(predictorManager) //
+					.setTimeOfUseTariff(prices) //
+					.build();
+
+			assertNotNull(firstGoc);
+			assertEquals(10_000, firstGoc.ess().totalEnergy());
+			assertEquals(5_000, firstGoc.ess().currentEnergy());
+
+			sum._setEssCapacity((Integer) null);
+			sum._setEssSoc((Integer) null);
+
+			var secondGoc = GlobalOptimizationContext.create() //
+					.setComponentManager(cm) //
+					.setMeta(meta) //
+					.setEnvironment(PRODUCTION) //
+					.setEnergyScheduleHandlers(ImmutableList.of()) //
+					.setSum(sum) //
+					.setPredictorManager(predictorManager) //
+					.setTimeOfUseTariff(prices) //
+					.build();
+
+			assertNotNull(secondGoc);
+			assertEquals(10_000, secondGoc.ess().totalEnergy());
+			assertEquals(5_000, secondGoc.ess().currentEnergy());
+		} finally {
+			GocUtils.GocBuilder.clearEssStateCacheForTesting();
+		}
 	}
 }

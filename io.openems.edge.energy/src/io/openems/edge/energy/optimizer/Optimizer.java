@@ -5,6 +5,12 @@ import static io.openems.common.utils.FunctionUtils.doNothing;
 import static io.openems.edge.energy.optimizer.SimulationResult.EMPTY_SIMULATION_RESULT;
 import static io.openems.edge.energy.optimizer.Utils.initializeRandomRegistryForProduction;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZonedDateTime;
@@ -245,10 +251,17 @@ public class Optimizer {
 			boolean optimizeCurrentPeriod, //
 			CancellationToken token) {
 		try {
+			appendDiagnostic("runOptimization start optimizeCurrentPeriod=" + optimizeCurrentPeriod);
 			var simulator = this.validateAndBuildSimulator();
 			if (simulator == null) {
+				appendDiagnostic("runOptimization aborted: simulator is null");
 				return;
 			}
+			var hasExistingSchedule = this.latestSimulationResult != EMPTY_SIMULATION_RESULT
+					&& !this.latestSimulationResult.periods().isEmpty();
+			var earliestCallbackDelay = hasExistingSchedule ? Duration.ofSeconds(30) : Duration.ZERO;
+			simulator.setEarliestCallbackDelay(earliestCallbackDelay);
+			appendDiagnostic("simulator earliestCallbackDelay=" + earliestCallbackDelay);
 			this.simulator = simulator;
 			this.traceLog(() -> "Simulator is " + simulator.toJson().toString());
 
@@ -259,8 +272,9 @@ public class Optimizer {
 					null, //
 					stream -> stream//
 							.limit(result -> !token.isCancelled()), //
-					simResult -> this.applySimulationResult(simResult, simulator));
+						simResult -> this.applySimulationResult(simResult, simulator));
 		} catch (Exception e) {
+			appendDiagnostic("runOptimization error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 			this.traceLog(() -> "Error during optimization: " + e.getMessage());
 			this.restartOptimization("Error during optimization", Duration.ofSeconds(30), optimizeCurrentPeriod);
 		}
@@ -268,26 +282,37 @@ public class Optimizer {
 
 	private Simulator validateAndBuildSimulator() {
 		this.traceLog(() -> "Creating simulator...");
+		appendDiagnostic("validateAndBuildSimulator");
 
 		GlobalOptimizationContext goc;
 		try {
 			goc = this.gocSupplier.get();
 		} catch (Exception e) {
+			appendDiagnostic("gocSupplier failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+			appendDiagnostic("gocSupplier stacktrace:\n" + stackTraceToString(e));
 			this.traceLog(() -> "Error while creating GlobalOptimizationContext: " + e.getMessage());
 			goc = null;
 		}
 
 		if (goc == null) {
+			appendDiagnostic("GlobalOptimizationContext is null");
+			var hasExistingSchedule = this.latestSimulationResult != EMPTY_SIMULATION_RESULT
+					&& !this.latestSimulationResult.periods().isEmpty();
+			var retryDelay = hasExistingSchedule ? BUFFER_ON_ERROR : BUFFER_START;
+			appendDiagnostic("GlobalOptimizationContext retryDelay=" + retryDelay);
 			this.restartOptimization(//
 					"Unable to create GlobalOptimizationContext", //
-					BUFFER_ON_ERROR, //
+					retryDelay, //
 					true);
 			return null;
 		}
+		appendDiagnostic("GlobalOptimizationContext created: periods=" + goc.periods().size() + " eshs="
+				+ goc.eshs().stream().map(esh -> esh.getParentId()).toList());
 
-		if (goc.eshsWithDifferentModes().isEmpty()) {
+		if (goc.eshs().isEmpty()) {
+			appendDiagnostic("No EnergyScheduleHandlers in GlobalOptimizationContext");
 			this.restartOptimization(//
-					"No optimizable EnergyScheduleHandlers, waiting until next period", //
+					"No EnergyScheduleHandlers available, waiting until next period", //
 					DateUtils.durationUntilNextQuarter(this.clock), //
 					true);
 			return null;
@@ -295,14 +320,24 @@ public class Optimizer {
 
 		var simulator = this.simulatorFactory.apply(goc);
 		if (simulator == null) {
+			appendDiagnostic("simulatorFactory returned null");
 			this.restartOptimization(//
 					"Simulator is null", //
 					BUFFER_ON_ERROR, //
 					true);
 			return null;
 		}
+		appendDiagnostic("Simulator created successfully");
 
 		return simulator;
+	}
+
+	private static String stackTraceToString(Throwable throwable) {
+		var stringWriter = new StringWriter();
+		var printWriter = new PrintWriter(stringWriter);
+		throwable.printStackTrace(printWriter);
+		printWriter.flush();
+		return stringWriter.toString();
 	}
 
 	private void applySimulationResult(SimulationResult simulationResult, Simulator simulator) {
@@ -344,6 +379,24 @@ public class Optimizer {
 		switch (this.logVerbosity.get()) {
 		case NONE, DEBUG_LOG -> doNothing();
 		case TRACE -> this.log.info("OPTIMIZER " + message.get());
+		}
+	}
+
+	private static void appendDiagnostic(String message) {
+		var line = ZonedDateTime.now() + " " + message + System.lineSeparator();
+		var defaultTmp = System.getProperty("java.io.tmpdir");
+		var paths = new java.util.ArrayList<Path>(2);
+		if (defaultTmp != null && !defaultTmp.isBlank()) {
+			paths.add(Path.of(defaultTmp, "openems-energy-optimizer-trace.log"));
+		}
+		paths.add(Path.of("/tmp", "openems-energy-optimizer-trace.log"));
+		for (var path : paths.stream().distinct().toList()) {
+			try {
+				Files.writeString(path, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
+						StandardOpenOption.APPEND);
+			} catch (Exception e) {
+				// Intentionally ignore: diagnostics must not affect runtime behavior.
+			}
 		}
 	}
 
